@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEQUBAE GAMES</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; background:#222222; color:#eeeeee; font-family:"Courier New", monospace; }
+  .screen { display:none; min-height:100vh; flex-direction:column; align-items:center; justify-content:center; padding:24px 16px; gap:20px; }
+  .screen.active { display:flex; }
+  button { font-family:inherit; cursor:pointer; }
+  .btn { background:#333333; color:#eeeeee; border:0; border-radius:6px; font-size:14px; padding:10px 20px; }
+  .btn:hover { background:#454545; }
+  .btn-green { background:#2ecc71; color:#000000; font-weight:bold; }
+  .btn-green:hover { background:#27ae60; }
+  .btn-small { font-size:12px; padding:6px 16px; }
+  .diff-row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:center; }
+  .diff-btn { background:#333333; color:#eeeeee; border:0; border-radius:4px; font-size:12px; padding:7px 14px; }
+  .diff-btn.active { background:#2ecc71; color:#000000; font-weight:bold; }
+  h1 { color:#2ecc71; margin:0; }
+  .topbar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:center; width:100%; max-width:900px; }
+  .topbar .spacer { flex:1; }
+  #splash { position:fixed; inset:0; background:#111111; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; z-index:100; transition:opacity .5s; }
+  #splash.hide { opacity:0; pointer-events:none; }
+  .menu-btns { display:flex; flex-direction:column; gap:18px; align-items:center; }
+  .menu-btn { width:280px; font-size:16px; font-weight:bold; padding:14px 0; }
+  .board { position:relative; border:2px solid #3a3a3a; border-radius:6px; background:#111111; overflow:hidden; }
+  .overlay { position:absolute; inset:0; background:rgba(17,17,17,.93); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; z-index:20; text-align:center; padding:12px; }
+  .overlay.hidden { display:none; }
+  .ov-title { font-size:22px; font-weight:bold; }
+  .ov-sub { font-size:12px; color:#bbbbbb; }
+  .green { color:#2ecc71; } .red { color:#e74c3c; } .yellow { color:#f1c40f; }
+  .score-line { font-size:12px; color:#eeeeee; text-align:center; }
+  .pad { display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .pad-row { display:flex; gap:8px; }
+  .pad-btn { width:56px; height:44px; font-size:18px; background:#333333; color:#eeeeee; border:0; border-radius:6px; }
+  .pad-btn:active { background:#2ecc71; color:#000; }
+  .color-btn { width:32px; height:32px; border:2px solid transparent; border-radius:4px; }
+  .color-btn.active { border-color:#ffffff; }
+  .hint { font-size:11px; color:#777777; }
+  .pat-title { font-size:12px; font-weight:bold; text-align:center; margin-bottom:6px; }
+  .pat-boards { display:flex; flex-wrap:wrap; gap:28px; justify-content:center; }
+  .tet-wrap { display:flex; gap:24px; align-items:flex-start; flex-wrap:wrap; justify-content:center; }
+  .tet-side { display:flex; flex-direction:column; gap:12px; align-items:center; }
+  .side-label { font-size:11px; font-weight:bold; color:#bbbbbb; }
+  .tet-stats { font-size:12px; color:#eeeeee; text-align:center; line-height:1.7; }
+  #snakeCanvas { width:min(400px, 88vw); height:auto; }
+  #patTarget, #patUser { width:min(400px, 86vw); height:auto; touch-action:none; }
+  #tetCanvas { width:min(200px, 46vw); height:auto; }
+  #tetNext { width:100px; height:100px; }
+</style>
+</head>
+<body>
+
+<div id="splash">
+  <div style="font-size:64px">🎮</div>
+  <h1 style="color:#ffffff; font-size:24px">LEQUBAE GAMES</h1>
+</div>
+
+<!-- ГЛАВНОЕ МЕНЮ -->
+<section id="scr-menu" class="screen active">
+  <h1 style="font-size:26px">ГЛАВНОЕ МЕНЮ</h1>
+  <div style="color:#bbbbbb">Выберите игру:</div>
+  <div class="menu-btns">
+    <button class="btn menu-btn" data-game="snake">🐍 Змейка</button>
+    <button class="btn menu-btn" data-game="pattern">🎨 Повтори Картинку</button>
+    <button class="btn menu-btn" data-game="tetris">🧱 Тетрис</button>
+  </div>
+</section>
+
+<!-- ЗМЕЙКА -->
+<section id="scr-snake" class="screen">
+  <div class="topbar"><button class="btn" onclick="goMenu()">← В меню</button></div>
+  <div class="board">
+    <canvas id="snakeCanvas" width="400" height="400"></canvas>
+    <div id="snakeOverlay" class="overlay"></div>
+  </div>
+  <div id="snakeScore" class="score-line"></div>
+  <div class="diff-row" id="snakeDiffs"></div>
+  <div class="pad" id="snakePad">
+    <button class="pad-btn" data-d="up">▲</button>
+    <div class="pad-row">
+      <button class="pad-btn" data-d="left">◀</button>
+      <button class="pad-btn" data-d="down">▼</button>
+      <button class="pad-btn" data-d="right">▶</button>
+    </div>
+  </div>
+</section>
+
+<!-- ПОВТОРИ КАРТИНКУ -->
+<section id="scr-pattern" class="screen">
+  <div class="topbar">
+    <button class="btn" onclick="goMenu()">← В меню</button>
+    <button class="btn" id="patRestartBtn">🔄 Заново</button>
+    <button class="btn btn-green" id="patCheckBtn">✅ Проверить</button>
+    <span class="spacer"></span>
+    <span id="patTimer" style="font-size:14px; font-weight:bold"></span>
+  </div>
+  <div id="patStatus" class="score-line"></div>
+  <div class="pat-boards">
+    <div>
+      <div class="pat-title red" id="patTargetTitle">ЦЕЛЬ</div>
+      <div class="board"><canvas id="patTarget"></canvas></div>
+    </div>
+    <div>
+      <div class="pat-title green" id="patUserTitle">ВАША КАРТИНКА</div>
+      <div class="board">
+        <canvas id="patUser"></canvas>
+        <div id="patOverlay" class="overlay"></div>
+      </div>
+    </div>
+  </div>
+  <div class="diff-row" id="patPalette"></div>
+  <div class="diff-row" id="patDiffs"></div>
+</section>
+
+<!-- ТЕТРИС -->
+<section id="scr-tetris" class="screen">
+  <div class="topbar"><button class="btn" onclick="goMenu()">← В меню</button></div>
+  <div class="tet-wrap">
+    <div class="board">
+      <canvas id="tetCanvas" width="200" height="400"></canvas>
+      <div id="tetOverlay" class="overlay"></div>
+    </div>
+    <div class="tet-side">
+      <div class="side-label">СЛЕДУЮЩАЯ</div>
+      <div class="board"><canvas id="tetNext" width="100" height="100"></canvas></div>
+      <div id="tetStats" class="tet-stats"></div>
+    </div>
+  </div>
+  <div class="diff-row" id="tetDiffs"></div>
+  <div class="pad">
+    <div class="pad-row">
+      <button class="pad-btn" data-t="left">◀</button>
+      <button class="pad-btn" data-t="rot">⟳</button>
+      <button class="pad-btn" data-t="down">▼</button>
+      <button class="pad-btn" data-t="drop">⤓</button>
+    </div>
+  </div>
+</section>
+
+<script>
+// ================= ОБЩЕЕ =================
+function getBest(k){ try { return +(localStorage.getItem(k) || 0); } catch(e){ return 0; } }
+function setBest(k,v){ try { localStorage.setItem(k, v); } catch(e){} }
+function hideOverlay(id){ document.getElementById(id).classList.add('hidden'); }
+
+let current = 'scr-menu';
+function show(id){
+  document.querySelectorAll('.screen').forEach(function(s){ s.classList.remove('active'); });
+  document.getElementById(id).classList.add('active');
+  current = id;
+}
+function goMenu(){
+  stopSnake(); stopPattern(); stopTetris();
+  show('scr-menu');
+}
+
+// заставка
+setTimeout(function(){
+  var s = document.getElementById('splash');
+  s.classList.add('hide');
+  setTimeout(function(){ s.remove(); }, 600);
+}, 2000);
+
+document.querySelectorAll('.menu-btn').forEach(function(b){
+  b.onclick = function(){
+    var g = b.dataset.game;
+    if (g === 'snake')   { show('scr-snake');   snakeInit(); }
+    if (g === 'pattern') { show('scr-pattern'); patternInit(); }
+    if (g === 'tetris')  { show('scr-tetris');  tetrisInit(); }
+  };
+});
+
+function buildDiffButtons(id, names, onSet, cur){
+  var el = document.getElementById(id);
+  el.innerHTML = '';
+  names.forEach(function(n){
+    var b = document.createElement('button');
+    b.className = 'diff-btn' + (n === cur ? ' active' : '');
+    b.textContent = n;
+    b.dataset.v = n;
+    b.onclick = function(){ onSet(n); };
+    el.appendChild(b);
+  });
+}
+function markDiff(id, name){
+  document.querySelectorAll('#' + id + ' .diff-btn').forEach(function(b){
+    b.classList.toggle('active', b.dataset.v === name);
+  });
+}
+
+// ================= ЗМЕЙКА =================
+var SNAKE_DIFF = {
+  "Легко":     { speed:200, points:1 },
+  "Нормально": { speed:120, points:2 },
+  "Сложно":    { speed:80,  points:3 },
+  "Хардкор":   { speed:50,  points:4 }
+};
+var SN = 20, SC = 20; // 20x20 клеток по 20px = 400px
+var sDiff = 'Нормально', sTimer = null, sRun = false, sOver = false;
+var snake = [], sDir = [1,0], sPend = [1,0], sGrow = 0, food = [10,10], sScore = 0, sBest = 0;
+var sCtx = document.getElementById('snakeCanvas').getContext('2d');
+
+function snakeInit(){
+  sDiff = 'Нормально';
+  sBest = getBest('snakeBest');
+  buildDiffButtons('snakeDiffs', Object.keys(SNAKE_DIFF), setSnakeDiff, sDiff);
+  snakeReset();
+  drawSnake();
+  snakeShowStart();
+}
+function snakeReset(){
+  stopSnake();
+  snake = [[10,10],[9,10],[8,10]];
+  sDir = [1,0]; sPend = [1,0]; sGrow = 0;
+  sScore = 0; sOver = false; sRun = false;
+  food = randomFood();
+  snakeScoreLine();
+}
+function setSnakeDiff(n){
+  sDiff = n;
+  markDiff('snakeDiffs', n);
+  snakeReset();
+  drawSnake();
+  snakeShowStart();
+}
+function snakeScoreLine(){
+  document.getElementById('snakeScore').textContent =
+    'Счёт: ' + sScore + '     Рекорд: ' + sBest + '     Сложность: ' + sDiff + '     За еду: +' + SNAKE_DIFF[sDiff].points;
+}
+function randomFood(){
+  while (true) {
+    var p = [Math.floor(Math.random()*SN), Math.floor(Math.random()*SN)];
+    if (!snake.some(function(q){ return q[0]===p[0] && q[1]===p[1]; })) return p;
+  }
+}
+function snakeShowStart(){
+  stopSnake(); sRun = false;
+  var ov = document.getElementById('snakeOverlay');
+  ov.innerHTML =
+    '<div class="ov-title green">Змейка</div>' +
+    '<div class="ov-sub">Сложность: ' + sDiff + ' • За еду: +' + SNAKE_DIFF[sDiff].points + '</div>';
+  var b = document.createElement('button');
+  b.className = 'btn btn-green'; b.textContent = 'Начать';
+  b.onclick = snakeStart;
+  ov.appendChild(b);
+  ov.classList.remove('hidden');
+}
+function snakeShowOver(){
+  sOver = true; sRun = false; stopSnake();
+  drawSnake();
+  var ov = document.getElementById('snakeOverlay');
+  ov.innerHTML =
+    '<div class="ov-title red">GAME OVER</div>' +
+    '<div>Счёт: ' + sScore + '</div>' +
+    '<div class="ov-sub green">Сложность: ' + sDiff + '</div>';
+  var b = document.createElement('button');
+  b.className = 'btn btn-green'; b.textContent = 'Начать';
+  b.onclick = snakeRestart;
+  ov.appendChild(b);
+  ov.classList.remove('hidden');
+}
+function snakeStart(){ hideOverlay('snakeOverlay'); sRun = true; snakeLoop(); }
+function snakeRestart(){
+  snakeReset();
+  drawSnake();
+  snakeStart();
+}
+function snakeLoop(){
+  stopSnake();
+  sTimer = setTimeout(snakeTick, SNAKE_DIFF[sDiff].speed);
+}
+function stopSnake(){ if (sTimer) { clearTimeout(sTimer); sTimer = null; } }
+function snakeTick(){
+  sTimer = null;
+  if (sOver || !sRun) return;
+  sDir = sPend;
+  var h = snake[0];
+  var nh = [h[0] + sDir[0], h[1] + sDir[1]];
+  var hitSelf = snake.some(function(q){ return q[0]===nh[0] && q[1]===nh[1]; });
+  if (nh[0] < 0 || nh[0] >= SN || nh[1] < 0 || nh[1] >= SN || hitSelf) {
+    snakeShowOver();
+    return;
+  }
+  snake.unshift(nh);
+  if (sGrow > 0) sGrow--; else snake.pop();
+  if (nh[0] === food[0] && nh[1] === food[1]) {
+    sGrow++;
+    sScore += SNAKE_DIFF[sDiff].points;
+    if (sScore > sBest) { sBest = sScore; setBest('snakeBest', sBest); }
+    food = randomFood();
+    snakeScoreLine();
+  }
+  drawSnake();
+  snakeLoop();
+}
+function drawSnake(){
+  sCtx.fillStyle = '#111111';
+  sCtx.fillRect(0, 0, SN*SC, SN*SC);
+  sCtx.strokeStyle = '#1e1e1e';
+  sCtx.lineWidth = 1;
+  for (var i = 0; i <= SN; i++) {
+    sCtx.beginPath(); sCtx.moveTo(i*SC, 0); sCtx.lineTo(i*SC, SN*SC); sCtx.stroke();
+    sCtx.beginPath(); sCtx.moveTo(0, i*SC); sCtx.lineTo(SN*SC, i*SC); sCtx.stroke();
+  }
+  sCtx.fillStyle = '#e74c3c';
+  sCtx.beginPath();
+  sCtx.arc(food[0]*SC + SC/2, food[1]*SC + SC/2, 7, 0, Math.PI*2);
+  sCtx.fill();
+  snake.forEach(function(p, i){
+    sCtx.fillStyle = (i === 0) ? '#2ecc71' : '#1e8449';
+    sCtx.fillRect(p[0]*SC + 1, p[1]*SC + 1, SC - 2, SC - 2);
+  });
+}
+function setSnakeDir(dx, dy){
+  if (dx === -sDir[0] && dy === -sDir[1]) return;
+  if (dx === -sPend[0] && dy === -sPend[1]) return;
+  sPend = [dx, dy];
+}
+function snakeKey(e){
+  var c = e.code, k = (e.key || '').toLowerCase();
+  if (c === 'Escape') { goMenu(); return; }
+  if ((c === 'Space' || k === ' ' || k === 'enter') && !document.getElementById('snakeOverlay').classList.contains('hidden')) {
+    e.preventDefault();
+    if (sOver) snakeRestart(); else snakeStart();
+    return;
+  }
+  if (c === 'ArrowUp'    || k === 'w' || k === 'ц') { setSnakeDir(0,-1); e.preventDefault(); }
+  else if (c === 'ArrowDown'  || k === 's' || k === 'ы') { setSnakeDir(0,1);  e.preventDefault(); }
+  else if (c === 'ArrowLeft'  || k === 'a' || k === 'ф') { setSnakeDir(-1,0); e.preventDefault(); }
+  else if (c === 'ArrowRight' || k === 'd' || k === 'в') { setSnakeDir(1,0);  e.preventDefault(); }
+  else if ('1234'.indexOf(k) > -1) setSnakeDiff(Object.keys(SNAKE_DIFF)[+k - 1]);
+}
+
+// ================= ПОВТОРИ КАРТИНКУ =================
+var PAT_DIFF = {
+  "Легко":     { size:10, time:120, colors:3 },
+  "Нормально": { size:15, time:300, colors:4 },
+  "Сложно":    { size:20, time:420, colors:5 }
+};
+var COLORS = { green:'#2ecc71', red:'#e74c3c', blue:'#3498db', yellow:'#f1c40f', purple:'#9b59b6' };
+var CNAMES = Object.keys(COLORS);
+var pDiff = 'Нормально', pN = 15, target = [], user = [];
+var pTime = 0, pTimerId = null, pActive = false, pBrush = 'green', pEraser = false, painting = false;
+var pTCtx = document.getElementById('patTarget').getContext('2d');
+var pUCtx = document.getElementById('patUser').getContext('2d');
+
+function patternInit(){
+  pDiff = 'Нормально';
+  buildDiffButtons('patDiffs', Object.keys(PAT_DIFF), setPatDiff, pDiff);
+  buildPalette();
+  patReset();
+  patShowStart();
+}
+function setPatDiff(n){
+  pDiff = n;
+  markDiff('patDiffs', n);
+  patReset();
+  patShowStart();
+}
+function patReset(){
+  stopPattern();
+  var cfg = PAT_DIFF[pDiff];
+  pN = cfg.size;
+  target = []; user = [];
+  for (var r = 0; r < pN; r++) {
+    var trow = [], urow = [];
+    for (var c = 0; c < pN; c++) {
+      trow.push(CNAMES[Math.floor(Math.random()*cfg.colors)]);
+      urow.push(null);
+    }
+    target.push(trow); user.push(urow);
+  }
+  pTime = cfg.time;
+  pActive = false;
+  var sz = pN * 20;
+  var tC = document.getElementById('patTarget'), uC = document.getElementById('patUser');
+  tC.width = sz; tC.height = sz;
+  uC.width = sz; uC.height = sz;
+  document.getElementById('patTargetTitle').textContent = 'ЦЕЛЬ ' + pN + 'x' + pN;
+  document.getElementById('patUserTitle').textContent = 'ВАША КАРТИНКА ' + pN + 'x' + pN;
+  patTimerLabel();
+  document.getElementById('patStatus').textContent =
+    'Сложность: ' + pDiff + ' • Сетка: ' + pN + 'x' + pN + ' • Цветов: ' + cfg.colors + ' • Время: ' + cfg.time + ' с';
+  drawTarget();
+  drawUser();
+}
+function patTimerLabel(){
+  var l = document.getElementById('patTimer');
+  if (pTime <= 0) {
+    l.textContent = '⏱ Время вышло!';
+    l.style.color = '#e74c3c';
+  } else {
+    l.textContent = '⏱ ' + pTime + ' с';
+    l.style.color = (pTime <= 10) ? '#e74c3c' : '#2ecc71';
+  }
+}
+function patShowStart(){
+  pActive = false; stopPattern();
+  var ov = document.getElementById('patOverlay');
+  ov.innerHTML =
+    '<div class="ov-title green">Повтори Картинку</div>' +
+    '<div class="ov-sub">Сетка: ' + pN + 'x' + pN + ' • Время: ' + PAT_DIFF[pDiff].time + ' с</div>';
+  var b = document.createElement('button');
+  b.className = 'btn btn-green'; b.textContent = 'Начать';
+  b.onclick = patStart;
+  ov.appendChild(b);
+  ov.classList.remove('hidden');
+}
+function patStart(){
+  if (pTime <= 0) return;
+  hideOverlay('patOverlay');
+  pActive = true;
+  patTick();
+}
+function patTick(){
+  pTimerId = null;
+  if (!pActive) return;
+  patTimerLabel();
+  if (pTime <= 0) { patCheck(true); return; }
+  pTime--;
+  pTimerId = setTimeout(patTick, 1000);
+}
+function stopPattern(){ if (pTimerId) { clearTimeout(pTimerId); pTimerId = null; } }
+function patRestart(){ patReset(); patStart(); }
+function patCheck(timeout){
+  if (!pActive && !timeout) return;
+  stopPattern();
+  pActive = false;
+  var correct = 0, wrong = 0, missed = 0;
+  for (var r = 0; r < pN; r++) {
+    for (var c = 0; c < pN; c++) {
+      var t = target[r][c], u = user[r][c];
+      if (t === u) correct++;
+      else if (u === null) missed++;
+      else wrong++;
+    }
+  }
+  var total = pN * pN;
+  var acc = (total - wrong - missed) / total * 100;
+  var verdict;
+  if (acc < 50) verdict = 'Тренируйся!';
+  else if (acc < 70) verdict = 'Плохо :(';
+  else if (acc < 85) verdict = 'Хорошо!';
+  else verdict = 'Супер :)';
+  document.getElementById('patStatus').textContent =
+    (timeout ? 'Время вышло!' : 'Результат:') + '   Верно: ' + correct + ' • Лишних: ' + wrong + ' • Пропущено: ' + missed;
+  patTimerLabel();
+  var ov = document.getElementById('patOverlay');
+  var vColor = acc >= 70 ? 'green' : 'yellow';
+  ov.innerHTML =
+    '<div class="ov-title red" style="font-size:18px">РЕЗУЛЬТАТ</div>' +
+    '<div class="ov-title ' + vColor + '" style="font-size:16px">' + verdict + '</div>' +
+    '<div class="ov-sub">(' + acc.toFixed(1) + '%)</div>' +
+    '<div class="ov-sub">Верно: ' + correct + ' • Лишних: ' + wrong + ' • Пропущено: ' + missed + '</div>';
+  var b = document.createElement('button');
+  b.className = 'btn btn-green'; b.textContent = 'Начать';
+  b.onclick = patRestart;
+  ov.appendChild(b);
+  ov.classList.remove('hidden');
+}
+function buildPalette(){
+  var el = document.getElementById('patPalette');
+  el.innerHTML = '';
+  CNAMES.forEach(function(n){
+    var b = document.createElement('button');
+    b.className = 'color-btn' + (n === pBrush ? ' active' : '');
+    b.style.background = COLORS[n];
+    b.dataset.v = n;
+    b.title = n;
+    b.onclick = function(){ pBrush = n; pEraser = false; markPalette(); };
+    el.appendChild(b);
+  });
+  var er = document.createElement('button');
+  er.id = 'patEraser';
+  er.className = 'btn btn-small';
+  er.textContent = '🧽 Ластик';
+  er.onclick = function(){ pEraser = !pEraser; markPalette(); };
+  el.appendChild(er);
+  var hint = document.createElement('span');
+  hint.className = 'hint';
+  hint.textContent = 'ПКМ — стереть';
+  el.appendChild(hint);
+  markPalette();
+}
+function markPalette(){
+  document.querySelectorAll('#patPalette .color-btn').forEach(function(b){
+    b.classList.toggle('active', !pEraser && b.dataset.v === pBrush);
+  });
+  var er = document.getElementById('patEraser');
+  if (er) er.classList.toggle('btn-green', pEraser);
+}
+function cellFromEvent(cv, e, n){
+  var r = cv.getBoundingClientRect();
+  var x = Math.floor((e.clientX - r.left) / r.width * n);
+  var y = Math.floor((e.clientY - r.top) / r.height * n);
+  if (x < 0 || y < 0 || x >= n || y >= n) return null;
+  return [x, y];
+}
+function paintCell(e, erase){
+  if (!pActive) return;
+  var cell = cellFromEvent(document.getElementById('patUser'), e, pN);
+  if (!cell) return;
+  user[cell[1]][cell[0]] = erase ? null : pBrush;
+  drawUserCell(cell[0], cell[1]);
+}
+function drawTarget(){
+  pTCtx.fillStyle = '#111111';
+  pTCtx.fillRect(0, 0, pN*20, pN*20);
+  for (var r = 0; r < pN; r++)
+    for (var c = 0; c < pN; c++) {
+      pTCtx.fillStyle = COLORS[target[r][c]];
+      pTCtx.fillRect(c*20, r*20, 20, 20);
+      pTCtx.strokeStyle = '#1e1e1e';
+      pTCtx.strokeRect(c*20 + .5, r*20 + .5, 19, 19);
+    }
+}
+function drawUser(){
+  for (var r = 0; r < pN; r++)
+    for (var c = 0; c < pN; c++)
+      drawUserCell(c, r);
+}
+function drawUserCell(x, y){
+  var u = user[y][x];
+  pUCtx.fillStyle = u ? COLORS[u] : '#111111';
+  pUCtx.fillRect(x*20, y*20, 20, 20);
+  pUCtx.strokeStyle = '#1e1e1e';
+  pUCtx.strokeRect(x*20 + .5, y*20 + .5, 19, 19);
+}
+function patKey(e){
+  var k = (e.key || '').toLowerCase();
+  if (k === 'escape') { goMenu(); return; }
+  if ((k === ' ' || k === 'enter') && !document.getElementById('patOverlay').classList.contains('hidden')) {
+    e.preventDefault();
+    patStart();
+  }
+}
+
+// ================= ТЕТРИС =================
+var TET_DIFF = {
+  "Легко":     { speed:800, points:1 },
+  "Нормально": { speed:550, points:2 },
+  "Сложно":    { speed:350, points:3 },
+  "Хардкор":   { speed:200, points:4 }
+};
+var TCOL = { I:'#2ecc71', O:'#f1c40f', T:'#9b59b6', S:'#1e8449', Z:'#e74c3c', J:'#3498db', L:'#e67e22' };
+var TSHAPES = {
+  I: [ [[0,0],[1,0],[2,0],[3,0]], [[0,0],[0,1],[0,2],[0,3]] ],
+  O: [ [[0,0],[1,0],[0,1],[1,1]] ],
+  T: [ [[1,0],[0,1],[1,1],[2,1]], [[1,0],[1,1],[2,1],[1,2]], [[0,1],[1,1],[2,1],[1,2]], [[1,0],[0,1],[1,1],[1,2]] ],
+  S: [ [[1,0],[2,0],[0,1],[1,1]], [[1,0],[1,1],[2,1],[2,2]] ],
+  Z: [ [[0,0],[1,0],[1,1],[2,1]], [[2,0],[1,1],[2,1],[1,2]] ],
+  J: [ [[0,0],[0,1],[1,1],[2,1]], [[1,0],[2,0],[1,1],[1,2]], [[0,1],[1,1],[2,1],[2,2]], [[1,0],[1,1],[0,2],[1,2]] ],
+  L: [ [[2,0],[0,1],[1,1],[2,1]], [[1,0],[1,1],[1,2],[2,2]], [[0,1],[1,1],[2,1],[0,2]], [[0,0],[1,0],[1,1],[1,2]] ]
+};
+var TW = 10, TH = 20, TC = 20;
+var tDiff = 'Нормально', board = null, piece = null, tNext = 'I';
+var tScore = 0, tLines = 0, tLevel = 1, tBest = 0, tTimer = null, tRun = false, tOver = false;
+var tCtx = document.getElementById('tetCanvas').getContext('2d');
+
+function tetrisInit(){
+  tDiff = 'Нормально';
+  tBest = getBest('tetBest');
+  buildDiffButtons('tetDiffs', Object.keys(TET_DIFF), setTetrisDiff, tDiff);
+  tetrisReset();
+  drawTet();
+  drawNext();
+  tetrisShowStart();
+}
+function tetrisReset(){
+  stopTetris();
+  board = [];
+  for (var y = 0; y < TH; y++) {
+    var row = [];
+    for (var x = 0; x < TW; x++) row.push(null);
+    board.push(row);
+  }
+  piece = null;
+  tNext = randKind();
+  tScore = 0; tLines = 0; tLevel = 1;
+  tOver = false; tRun = false;
+  tetrisStats();
+}
+function setTetrisDiff(n){
+  tDiff = n;
+  markDiff('tetDiffs', n);
+  // сбрасываем поле и показываем экран старта, а НЕ game over
+  tetrisReset();
+  drawTet();
+  drawNext();
+  tetrisShowStart();
+}
+function tetrisStats(){
+  document.getElementById('tetStats').innerHTML =
+    'Счёт: ' + tScore + '<br>Рекорд: ' + tBest + '<br>Линии: ' + tLines + '<br>Уровень: ' + tLevel;
+}
+function randKind(){ var ks = Object.keys(TSHAPES); return ks[Math.floor(Math.random()*ks.length)]; }
+function pieceCells(){
+  var s = TSHAPES[piece.kind][piece.rot % TSHAPES[piece.kind].length];
+  return s.map(function(d){ return [piece.x + d[0], piece.y + d[1]]; });
+}
+function collide(cells){
+  return cells.some(function(p){
+    var x = p[0], y = p[1];
+    return x < 0 || x >= TW || y >= TH || (y >= 0 && board[y][x]);
+  });
+}
+function tetrisShowStart(){
+  stopTetris(); tRun = false;
+  var ov = document.getElementById('tetOverlay');
+  ov.innerHTML =
+    '<div class="ov-title green">ТЕТРИС</div>' +
+    '<div class="ov-sub">Сложность: ' + tDiff + '</div>';
+  var b = document.createElement('button');
+  b.className = 'btn btn-green'; b.textContent = 'Начать';
+  b.onclick = tetrisStart;
+  ov.appendChild(b);
+  ov.classList.remove('hidden');
+}
+function tetrisShowOver(){
+  tOver = true; tRun = false; stopTetris();
+  drawTet();
+  var ov = document.getElementById('tetOverlay');
+  ov.innerHTML =
+    '<div class="ov-title red" style="font-size:18px">GAME OVER</div>' +
+    '<div style="font-size:16px; font-weight:bold">Счёт: ' + tScore + '</div>';
+  var b = document.createElement('button');
+  b.className = 'btn btn-green btn-small';
+  b.textContent = 'Начать заново';
+  b.onclick = tetrisRestart;
+  ov.appendChild(b);
+  ov.classList.remove('hidden');
+}
+function tetrisStart(){
+  hideOverlay('tetOverlay');
+  tRun = true;
+  spawnTet();
+  if (!tOver) tetrisLoop();
+}
+function tetrisRestart(){
+  tetrisReset();
+  drawTet();
+  drawNext();
+  tetrisStart();
+}
+function spawnTet(){
+  piece = { kind: tNext, rot: 0, x: Math.floor(TW/2) - 2, y: 0 };
+  tNext = randKind();
+  drawNext();
+  if (collide(pieceCells())) tetrisShowOver();
+}
+function tetrisLoop(){
+  stopTetris();
+  var sp = Math.max(60, TET_DIFF[tDiff].speed - (tLevel - 1) * 40);
+  tTimer = setTimeout(tetTick, sp);
+}
+function stopTetris(){ if (tTimer) { clearTimeout(tTimer); tTimer = null; } }
+function tetTick(){
+  tTimer = null;
+  if (tOver || !tRun || !piece) return;
+  piece.y++;
+  if (collide(pieceCells())) {
+    piece.y--;
+    lockPiece();
+    if (tOver) return;
+  }
+  drawTet();
+  tetrisLoop();
+}
+function lockPiece(){
+  pieceCells().forEach(function(p){
+    var x = p[0], y = p[1];
+    if (y >= 0 && y < TH) board[y][x] = TCOL[piece.kind];
+  });
+  var full = board.filter(function(row){ return row.every(function(c){ return c; }); }).length;
+  var kept = board.filter(function(row){ return !row.every(function(c){ return c; }); });
+  while (kept.length < TH) kept.unshift(Array(TW).fill(null));
+  board = kept;
+  if (full > 0) {
+    tLines += full;
+    tScore += TET_DIFF[tDiff].points * full * 10;
+    if (tScore > tBest) { tBest = tScore; setBest('tetBest', tBest); }
+    tLevel = 1 + Math.floor(tLines / 10);
+    tetrisStats();
+  }
+  spawnTet();
+}
+function drawTet(){
+  tCtx.fillStyle = '#111111';
+  tCtx.fillRect(0, 0, TW*TC, TH*TC);
+  for (var y = 0; y < TH; y++)
+    for (var x = 0; x < TW; x++)
+      if (board[y][x]) {
+        tCtx.fillStyle = board[y][x];
+        tCtx.fillRect(x*TC + 1, y*TC + 1, TC - 2, TC - 2);
+      }
+  if (piece && !tOver) {
+    pieceCells().forEach(function(p){
+      var x = p[0], y = p[1];
+      if (y >= 0) {
+        tCtx.fillStyle = TCOL[piece.kind];
+        tCtx.fillRect(x*TC + 1, y*TC + 1, TC - 2, TC - 2);
+      }
+    });
+  }
+}
+function drawNext(){
+  var nC = document.getElementById('tetNext');
+  var nCtx = nC.getContext('2d');
+  nCtx.fillStyle = '#111111';
+  nCtx.fillRect(0, 0, 100, 100);
+  var cells = TSHAPES[tNext][0];
+  var minX = Math.min.apply(null, cells.map(function(c){ return c[0]; }));
+  var maxX = Math.max.apply(null, cells.map(function(c){ return c[0]; }));
+  var minY = Math.min.apply(null, cells.map(function(c){ return c[1]; }));
+  var maxY = Math.max.apply(null, cells.map(function(c){ return c[1]; }));
+  var offX = Math.floor((5 - (maxX - minX + 1)) / 2) - minX;
+  var offY = Math.floor((5 - (maxY - minY + 1)) / 2) - minY;
+  cells.forEach(function(c){
+    nCtx.fillStyle = TCOL[tNext];
+    nCtx.fillRect((c[0]+offX)*TC + 1, (c[1]+offY)*TC + 1, TC - 2, TC - 2);
+  });
+}
+function moveTet(dx, dy){
+  if (!piece || tOver || !tRun) return;
+  piece.x += dx; piece.y += dy;
+  if (collide(pieceCells())) {
+    piece.x -= dx; piece.y -= dy;
+    if (dy > 0) lockPiece();
+    return;
+  }
+  drawTet();
+}
+function rotateTet(){
+  if (!piece || tOver || !tRun) return;
+  var old = piece.rot;
+  piece.rot = (piece.rot + 1) % TSHAPES[piece.kind].length;
+  if (collide(pieceCells())) piece.rot = old;
+  drawTet();
+}
+function hardDrop(){
+  if (!piece || tOver || !tRun) return;
+  while (!collide(pieceCells())) piece.y++;
+  piece.y--;
+  lockPiece();
+  drawTet();
+}
+function overlayVisible(id){ return !document.getElementById(id).classList.contains('hidden'); }
+function tetKey(e){
+  var c = e.code;
+  if (c === 'Escape') { goMenu(); return; }
+  if (c === 'Space') {
+    e.preventDefault();
+    if (tOver) tetrisRestart();
+    else if (overlayVisible('tetOverlay')) tetrisStart();
+    else hardDrop();
+    return;
+  }
+  if (overlayVisible('tetOverlay')) {
+    if (c === 'Enter') tetrisStart();
+    return;
+  }
+  if (c === 'ArrowLeft')  { moveTet(-1, 0); e.preventDefault(); }
+  else if (c === 'ArrowRight') { moveTet(1, 0);  e.preventDefault(); }
+  else if (c === 'ArrowDown')  { moveTet(0, 1);  e.preventDefault(); }
+  else if (c === 'ArrowUp')    { rotateTet();    e.preventDefault(); }
+}
+
+// ================= КЛАВИАТУРА И КНОПКИ =================
+document.addEventListener('keydown', function(e){
+  if (current === 'scr-snake') snakeKey(e);
+  else if (current === 'scr-tetris') tetKey(e);
+  else if (current === 'scr-pattern') patKey(e);
+});
+
+document.querySelectorAll('#snakePad .pad-btn').forEach(function(b){
+  b.onclick = function(){
+    if (overlayVisible('snakeOverlay')) { if (sOver) snakeRestart(); else snakeStart(); return; }
+    var d = b.dataset.d;
+    if (d === 'up') setSnakeDir(0,-1);
+    if (d === 'down') setSnakeDir(0,1);
+    if (d === 'left') setSnakeDir(-1,0);
+    if (d === 'right') setSnakeDir(1,0);
+  };
+});
+document.querySelectorAll('.tet-wrap ~ .pad .pad-btn, #scr-tetris .pad-btn').forEach(function(b){
+  b.onclick = function(){
+    var t = b.dataset.t;
+    if (overlayVisible('tetOverlay')) { if (tOver) tetrisRestart(); else tetrisStart(); return; }
+    if (t === 'left') moveTet(-1, 0);
+    if (t === 'right') moveTet(1, 0);
+    if (t === 'down') moveTet(0, 1);
+    if (t === 'rot') rotateTet();
+    if (t === 'drop') hardDrop();
+  };
+});
+
+document.getElementById('patRestartBtn').onclick = function(){ patRestart(); };
+document.getElementById('patCheckBtn').onclick = function(){ patCheck(false); };
+
+var uC = document.getElementById('patUser');
+uC.addEventListener('pointerdown', function(e){
+  if (!pActive) return;
+  e.preventDefault();
+  painting = true;
+  paintCell(e, e.button === 2 || pEraser);
+});
+uC.addEventListener('pointermove', function(e){
+  if (painting && pActive) paintCell(e, pEraser);
+});
+window.addEventListener('pointerup', function(){ painting = false; });
+uC.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+</script>
+</body>
+</html>
